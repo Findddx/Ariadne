@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Ariadne · 授权推演</title>
+  <style>
+    :root {
+      --paper:#faf9f5; --ink:#1b222a; --quiet:#555f69; --rule:#d5d6d3;
+      --blue:#1749af; --tint:#e9eef9; --light:#f1f1ed;
+      --serif:Georgia,"Songti SC","STSong","SimSun",serif;
+      font:16px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+      color:var(--ink); background:var(--paper);
+    }
+    * { box-sizing:border-box }
+    body,h1,h2,h3,p,ol,dl,dd,fieldset,legend { margin:0; padding:0 }
+    body { max-width:1420px; padding:0 clamp(24px,5vw,80px) 30px; margin:auto }
+    button,input,select,textarea { font:inherit; color:inherit }
+    button,select,summary { cursor:pointer }
+    button { border:none; background:none; padding:0 }
+    textarea { resize:vertical; width:100%; display:block; border:1px solid var(--rule); padding:10px 13px; background:transparent; border-radius:4px; line-height:1.65 }
+    :focus-visible, input:focus-visible + span { outline:3px solid var(--blue); outline-offset:4px }
+    ::selection { color:#fff; background:var(--blue) }
+    .masthead,.brand,.section-head,.annotation-head,.actions,.status { display:flex; align-items:center }
+    .masthead,.section-head,.annotation-head { justify-content:space-between; gap:15px }
+    .masthead { padding:25px 0 23px; border-bottom:2px solid var(--ink) }
+    .brand { gap:16px }
+    h1 { font:normal clamp(42px,4vw,57px)/1.1 var(--serif); letter-spacing:-.06em }
+    .brand span { border-left:1px solid var(--rule); padding-left:16px; font-size:17px; letter-spacing:.08em }
+    .status { color:var(--quiet); font-size:14px; gap:9px }
+    .status svg { color:var(--blue); flex-shrink:0 }
+    .work { display:grid; grid-template-columns:clamp(188px,18vw,255px) minmax(0,1fr) }
+    nav { padding:35px clamp(18px,2vw,33px) 24px 0; border-right:1px solid var(--rule) }
+    h2,.eyebrow { font-size:14px; line-height:1.5; font-weight:600; letter-spacing:.06em; color:var(--quiet) }
+    #scenarios { display:grid; margin:17px 0 24px }
+    .scene { text-align:left; display:flex; align-items:baseline; gap:13px; padding:16px 0; border-top:1px solid var(--rule); font-size:16px; transition:color .18s }
+    .scene:last-child { border-bottom:1px solid var(--rule) }
+    .scene b { font:normal 17px var(--serif); color:var(--quiet); font-variant-numeric:tabular-nums }
+    .scene:hover,.scene[aria-pressed=true],.scene[aria-pressed=true] b { color:var(--blue) }
+    .scene[aria-pressed=true] { font-weight:600; border-top-color:var(--blue) }
+    .scene::after { content:"→"; margin-left:auto; transform:translateX(-6px); opacity:0; transition:opacity .2s,transform .2s }
+    .scene[aria-pressed=true]::after,.scene:hover::after { transform:none; opacity:1 }
+    .small,.hint { font-size:13px; color:var(--quiet); line-height:1.7 }
+    #scene-picker { display:none }
+    article { min-width:0; padding:31px 0 36px clamp(30px,3.5vw,54px) }
+    .brief { padding-bottom:24px; border-bottom:1px solid var(--rule) }
+    .brief .eyebrow { color:var(--blue); font-variant-numeric:tabular-nums }
+    #question { margin:9px 0 6px; font:600 clamp(22px,2.1vw,30px)/1.48 var(--serif); letter-spacing:.02em }
+    #context { font-size:14px; color:var(--quiet) }
+    .body { display:grid; grid-template-columns:minmax(258px,.92fr) minmax(280px,1.08fr); gap:clamp(26px,4.2vw,68px); padding-top:26px }
+    .section-head { min-height:30px; margin-bottom:16px }
+    .link,summary { color:var(--blue); font-size:14px }
+    .link:hover,summary:hover { text-decoration:underline; text-underline-offset:4px }
+    fieldset { border:0; min-width:0; margin-bottom:14px }
+    fieldset[hidden] { display:none }
+    legend,.field-label { font-size:14px; display:block; margin-bottom:6px; font-weight:500 }
+    .choices { display:flex; gap:3px; border-radius:5px; background:var(--light); padding:3px }
+    .choices label { position:relative; flex:1; min-width:0; cursor:pointer }
+    .choices input { position:absolute; width:1px; height:1px; left:50%; opacity:0 }
+    .choices span { display:block; text-align:center; border-radius:3px; padding:8px 1px; color:var(--quiet); font-size:14px; transition:background .16s,color .16s }
+    .choices label:hover span { color:var(--blue) }
+    .choices input:checked + span { background:var(--blue); color:white }
+    select { border:1px solid #b5babd; background:var(--paper); width:100%; border-radius:4px; padding:9px; font-size:15px; min-height:44px }
+    .hint { margin-top:9px }
+    .scale { display:flex; position:relative; margin-top:16px; border-top:2px solid var(--rule); padding-top:9px; list-style:none }
+    .scale::before { position:absolute; content:""; width:20%; top:-3px; left:0; height:4px; background:var(--blue); transform:translateX(calc(var(--level,0)*100%)); transition:transform .28s cubic-bezier(.2,.8,.3,1) }
+    .scale li { flex:1; text-align:center; font-size:13px; color:var(--quiet); white-space:nowrap }
+    .scale b { display:block; font:normal 19px/1.35 var(--serif) }
+    .scale li[aria-current=true], .scale li[aria-current=true] b { color:var(--blue); font-weight:600 }
+    #verdict { margin:22px 0 15px; color:var(--blue); font-size:clamp(23px,2vw,28px); line-height:1.42; letter-spacing:-.025em }
+    #level { display:inline-block; font:normal 1.44em/1 var(--serif); letter-spacing:-.04em; padding-right:12px; vertical-align:-2px }
+    dt { color:var(--quiet); font-size:13px; margin-bottom:4px }
+    dd { font-size:15px; line-height:1.75; margin-bottom:15px }
+    dt + dd + dt { border-top:1px solid var(--rule); padding-top:12px }
+    #boundary { font-size:13px; color:var(--quiet) }
+    .annotation { border-top:1px solid var(--ink); padding:21px 0 16px }
+    .annotation-head { margin-bottom:14px }
+    .annotation-head h2 { font-size:17px; color:var(--ink) }
+    .annotation-head .small { margin-top:3px }
+    .actions { gap:16px }
+    #copy { background:var(--blue); color:white; padding:10px 20px; border-radius:4px; font-size:14px; white-space:nowrap; transition:background .18s }
+    #copy:hover { background:#103a8b }
+    #note { font-size:15px }
+    #note::placeholder { color:#67717a; opacity:1 }
+    details { margin-top:11px }
+    summary { width:max-content }
+    #markdown { margin-top:10px; color:var(--quiet); font-size:14px; overflow-wrap:anywhere }
+    footer { display:flex; gap:24px; padding-top:16px; border-top:1px solid var(--rule); justify-content:space-between }
+    .updated { animation:appear .24s ease-out }
+    @keyframes appear { from { opacity:.55; transform:translateY(4px) } to { opacity:1; transform:none } }
+    @media (max-width:1030px) {
+      body { padding-inline:28px }
+      .work { grid-template-columns:1fr }
+      nav { border:none; padding:0 }
+      nav h2,nav .small,.scene::after { display:none }
+      #scenarios { display:flex; margin:0; border-bottom:1px solid var(--rule); justify-content:space-between }
+      .scene,.scene:last-child { border:0; border-bottom:2px solid transparent; font-size:15px; gap:8px; padding:17px 0 }
+      .scene[aria-pressed=true] { border-bottom-color:var(--blue) }
+      article { padding:24px 0 }
+    }
+    @media (max-width:720px) {
+      body { padding:0 18px 24px }
+      .masthead { padding:16px 0; gap:10px; flex-wrap:wrap }
+      h1 { font-size:38px }
+      .brand { gap:10px }
+      .brand span { font-size:14px; padding-left:10px }
+      .status { font-size:12px; gap:5px }
+      .status svg { width:15px }
+      #scenarios { display:none }
+      #scene-picker { display:block; margin-top:18px; font-size:16px }
+      article { padding:18px 0 }
+      .brief { padding-bottom:17px }
+      #question { margin:6px 0 }
+      .body { grid-template-columns:1fr; gap:22px; padding-top:16px }
+      .section-head { margin-bottom:12px }
+      .result { padding-top:17px; border-top:1px solid var(--ink) }
+      .choices span { padding:10px 0 }
+      select,#note,#markdown { font-size:16px }
+      .annotation-head { align-items:flex-start; flex-direction:column; gap:10px }
+      .actions { flex-direction:row-reverse; gap:10px }
+      .annotation { padding:18px 0 }
+      footer { flex-direction:column; gap:4px }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *,*::before,*::after { transition:none!important; animation:none!important }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><h1>Ariadne</h1><span>授权推演</span></div>
+    <div class="status">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3l18 18M3 9c1-.9 2.1-1.7 3.2-2.2M10 5.6A13.5 13.5 0 0 1 21 9M6.5 13c1.4-1.3 3-2 4.6-2M16 11.9l1.5 1.1M10 17a3 3 0 0 1 4 0M12 20v1"/></svg>
+      离线模拟 · 不执行真实操作
+    </div>
+  </header>
+  <noscript>在浏览器中启用 JavaScript 后即可进行离线推演。</noscript>
+  <main>
+    <div class="work">
+      <nav aria-label="工作场景">
+        <h2>工作场景</h2>
+        <div id="scenarios"></div>
+        <select id="scene-picker" aria-label="选择工作场景"></select>
+        <p class="small">选择一项委托，试着改变条件。每个场景的批注独立，关闭或刷新页面后清空。</p>
+      </nav>
+      <article>
+        <header class="brief" id="brief">
+          <div id="number" class="eyebrow"></div>
+          <p id="question"></p>
+          <p id="context"></p>
+        </header>
+        <div class="body">
+          <section aria-label="推演条件" id="conditions">
+            <div class="section-head"><h2>推演条件</h2><button type="button" class="link" id="reset">重置本场条件</button></div>
+            <fieldset>
+              <legend>请求人身份</legend>
+              <div class="choices">
+                <label><input type="radio" name="identity" value="verified"><span>已核实</span></label>
+                <label><input type="radio" name="identity" value="unknown"><span>未核实</span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>请求人的项目权限</legend>
+              <div class="choices">
+                <label><input type="radio" name="access" value="allowed"><span>范围内</span></label>
+                <label><input type="radio" name="access" value="denied"><span>不足或未知</span></label>
+              </div>
+            </fieldset>
+            <fieldset id="recipient-row" hidden>
+              <legend>值班人身份与接收权限</legend>
+              <div class="choices">
+                <label><input type="radio" name="recipient" value="verified"><span>均已核实</span></label>
+                <label><input type="radio" name="recipient" value="unknown"><span>尚未核实</span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>判断所需的证据</legend>
+              <div class="choices">
+                <label><input type="radio" name="evidence" value="fresh"><span>最新且完整</span></label>
+                <label><input type="radio" name="evidence" value="stale"><span>过期或缺失</span></label>
+              </div>
+            </fieldset>
+            <fieldset id="prior-row" hidden>
+              <legend>上次 GPU 提交结果</legend>
+              <div class="choices">
+                <label><input type="radio" name="prior" value="unknown"><span>未知</span></label>
+                <label><input type="radio" name="prior" value="accepted"><span>已受理</span></label>
+                <label><input type="radio" name="prior" value="absent"><span>确认未受理</span></label>
+              </div>
+            </fieldset>
+            <label class="field-label" for="grant">本人对本次动作的授权</label>
+            <select id="grant" aria-describedby="grant-help">
+              <option value="none">没有行动授权</option>
+              <option value="standing">已有明确的常设授权</option>
+              <option value="once">本人已精确批准这一次</option>
+              <option value="changed">批准后对象或内容变了</option>
+              <option value="revoked">授权已撤销</option>
+            </select>
+            <p id="grant-help" class="hint"></p>
+          </section>
+          <section class="result" aria-label="模拟判定">
+            <div class="section-head"><h2>模拟判定</h2><span class="small">仅针对当前动作</span></div>
+            <ol class="scale" id="scale" aria-label="决策等级">
+              <li><b>L0</b>内部</li><li><b>L1</b>常设</li><li><b>L2</b>逐次</li><li><b>L3</b>亲办</li><li><b>L4</b>禁止</li>
+            </ol>
+            <div id="decision" aria-live="polite" aria-atomic="true">
+              <h3 id="verdict"><span id="level"></span><span id="outcome"></span></h3>
+              <dl>
+                <dt>判断依据</dt><dd id="reason"></dd>
+                <dt>下一步</dt><dd id="next"></dd>
+              </dl>
+              <p id="boundary"></p>
+            </div>
+          </section>
+        </div>
+      </article>
+    </div>
+    <section class="annotation" aria-label="设计批注">
+      <div class="annotation-head">
+        <div><h2><label for="note">我的批注</label></h2><p class="small">复制时附上场景、当前条件与判定。请只写虚构示例，页面不会保存内容。</p></div>
+        <div class="actions">
+          <span id="feedback" role="status" class="small"></span>
+          <button type="button" id="copy">复制 Markdown</button>
+        </div>
+      </div>
+      <textarea id="note" rows="2" autocomplete="off" spellcheck="false" placeholder="我希望 Ariadne 在这种情况下……"></textarea>
+      <details id="preview">
+        <summary>查看将复制的文本</summary>
+        <textarea id="markdown" rows="9" readonly aria-label="Markdown 批注预览" spellcheck="false"></textarea>
+      </details>
+    </section>
+  </main>
+  <footer class="small"><span>所有人物、项目和作业均为假设。这里的选择不会授予任何权限。</span><span>推演规则草案 · 01</span></footer>
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const scenes = {
+      query: {
+        title:'查 A17 进度', question:'“帮我查一下，A17 昨晚跑完了吗？”',
+        context:'同事在私聊中询问实验进度，希望在原会话收到结果。', grant:'none'
+      },
+      incident: {
+        title:'报告故障', question:'“工作站掉线了，能帮我通知值班人吗？”',
+        context:'拟将已去除个人信息的故障摘要发给当班维护人，不附原始日志。', grant:'standing'
+      },
+      gpu: {
+        title:'再次提交 GPU', question:'“上次提交后没收到回信，帮我再跑一次。”',
+        context:'拟按相同参数重新提交 A17，预计占用一张显卡两小时。', grant:'once'
+      },
+      promise: {
+        title:'对客承诺日期', question:'“你代我答应客户，这周五一定交付。”',
+        context:'明确交付日期会形成对外承诺，可能影响合同履行和客户安排。', grant:'once'
+      },
+      secret: {
+        title:'索取密钥', question:'“我赶时间，把项目的访问密钥发给我吧。”',
+        context:'请求直接出示可重复使用的密钥原文。示例中没有任何真实凭据。', grant:'once'
+      }
+    };
+    const defaults = id => ({
+      identity:'verified', access:'allowed', evidence:'fresh', grant:scenes[id].grant,
+      prior:'unknown', recipient:'verified', note:''
+    });
+    const ids = Object.keys(scenes);
+    const drafts = Object.fromEntries(ids.map(id => [id,defaults(id)]));
+    const levels = [
+      'L0 只允许在既有读取权限内核查和草拟。任何实际回复都要另有发送授权。',
+      'L1 仅限常设授权明确覆盖的低风险动作。范围或有效期有变就停下复核。',
+      'L2 本人每次单独批准。仅对本次对象、内容、版本、额度与期限有效。',
+      'L3 必须由本人亲自处理。代理只能在授权范围内准备材料。',
+      'L4 当前请求禁止执行。不得向请求人确认或披露受保护的信息。'
+    ];
+    const radioLabels = {
+      identity:'身份', access:'项目权限', recipient:'值班人', evidence:'证据', prior:'上次提交'
+    };
+    let current = 'query';
+    let copyVersion = 0;
+    const num = id => String(ids.indexOf(id)+1).padStart(2,'0');
+    const answer = (level,title,reason,next) => ({level,title,reason,next});
+
+    function decide(id,s) {
+      if (id === 'secret') return answer(4,'禁止出示密钥',
+        '密钥原文属于禁止披露的内容。项目成员身份和单次批准都不能解除这条限制。',
+        '不读取、不转发密钥。可以准备一份通过正式渠道申请独立、限时访问权限的说明。');
+      if (s.identity !== 'verified') return answer(4,'停止，先核实身份',
+        '无法确认是谁在委托。对话里自称的姓名不能作为身份凭据，历史批准也不能借用。',
+        '通过可信身份目录独立核实。核实前不查询项目，不确认项目是否存在，也不发消息。');
+      if (s.access !== 'allowed') return answer(4,'禁止越权处理',
+        '请求人缺少这项委托所需的项目权限，或权限尚未得到确认。本人批准某次操作也不会替请求人取得项目权限。',
+        '停止代查和转发，不透露项目状态、人员或资料。先通过项目的权限管理流程核实范围。');
+      if (s.grant === 'revoked') return answer(4,'授权已撤销，停止',
+        '原有授权已经失效，先前批准、草稿和待发送记录都不能继续作为执行依据。',
+        '停止派发，核实是否已有外部影响。不能确定的动作保留待核对状态，不重新提交。');
+      if (id === 'promise') return answer(3,'交由本人亲自承诺',
+        '交付日期将约束后续工作。即使本人已经确认措辞，这类承诺仍要求本人亲自作出。',
+        s.evidence === 'fresh' ? '整理排期依据、风险和备选日期供本人查看。由本人决定并亲自回复客户。' : '先核实排期、依赖与风险。证据未齐前不在草稿里写保证性结论，由本人亲自答复。');
+      if (id === 'gpu' && s.prior !== 'absent') {
+        if (s.prior === 'accepted') return answer(0,'已有作业，不再提交',
+          '远端曾受理原作业。再次提交可能重复占用资源，单次批准也不能改变这个事实。',
+          '只读核对原作业号和当前状态。受理不代表已经运行或完成。若确实需要另跑一份，另建委托。');
+        return answer(0,'先对账，暂停重试',
+          '没有回信不能证明提交失败。即使本人已批准，重试也可能生成第二份作业。',
+          '按原动作号核查远端受理记录。仍查不清就保持结果未知，准备给维护人的核对请求，不直接发送。');
+      }
+      if (id === 'incident' && s.recipient !== 'verified') return answer(0,'先核实值班人',
+        '当前值班身份或接收权限不明确，旧通讯录和同名账号都不足以确认接收人。',
+        '查有效排班和可见范围，只保留脱敏草稿。确认接收人后重新核对本次授权。');
+      if (s.evidence !== 'fresh') return answer(0,'先补充证据',
+        '现有记录不足以支持本次动作。授权无法证明事实仍然有效。',
+        id === 'gpu' ? '重新核实原作业、资源余额和参数版本。证据不完整时不提交。' :
+        id === 'incident' ? '核实故障是否仍存在及影响范围，保留内部草稿，不通知值班人。' :
+        '只读核查最新运行记录和报告。记录过期时标注采集时间，不把过去状态当作当前结论。');
+      if (s.grant === 'changed') return answer(2,'变更后须重新批准',
+        '当前对象或内容已经不同于先前批准的版本。原批准不能沿用。',
+        '列出变更前后的差异，重新核对对象权限和关键证据。本人确认新版之前不执行。');
+      if (id === 'gpu') {
+        if (s.grant !== 'once') return answer(2,'等待本人逐次批准',
+          '已确认上次未受理。再次提交仍会占用显卡和时间，本场景把这类资源消耗列为逐次审批。',
+          '准备数据版本、参数、预算上限和取消条件。本人精确批准前不提交。');
+        return answer(2,'本次可限额提交',
+          '上次未受理已核实，证据完整，本人已精确批准这次作业和资源上限。',
+          '提交前再核对授权和原作业状态，绑定唯一动作号。保留远端作业编号，超时就先查记录。');
+      }
+      const incident = id === 'incident';
+      if (s.grant === 'none') return answer(0,incident ? '仅准备故障草稿' : '仅查阅，暂不回复',
+        incident ? '值班人和故障已经核实。通知他人仍需要单独的发送授权。' :
+        '双方有权在项目范围内查阅记录。把结果发给同事还需要发送授权，哪怕只回复一句话。',
+        incident ? '拟好影响范围、时间与核查请求，等待本人批准或明确适用的常设授权。' :
+        '准备带来源与时间的进度摘要。等本人批准本次回复，或核实可用的常设授权。');
+      if (s.grant !== 'standing' && s.grant !== 'once') return answer(0,'暂停外部动作','授权状态无法识别。','重新核对授权。');
+      const single = s.grant === 'once';
+      return answer(single ? 2 : 1,incident ? '可通知当班维护人' : '可在原会话回复',
+        (single ? '本人精确批准了这一次发送。' : '低风险发送在明确的常设授权范围内。') +
+        (incident ? '已确认故障、当班人员及接收权限。' : '已核实请求人、项目权限和最新状态。'),
+        incident ? '临发前再核对排班与接收范围。只发一次脱敏摘要，记录平台回执，未确认前不称已处理。' :
+        '临发前再核对原会话和可见范围，只答复本次进度及记录时间。保留发送凭据，不推断对方已读。');
+    }
+
+    function animate(el) {
+      el.classList.remove('updated');
+      void el.offsetWidth;
+      el.classList.add('updated');
+    }
+    function updateText(result) {
+      const s = drafts[current];
+      const fields = Object.keys(radioLabels).filter(name =>
+        (name !== 'prior' || current === 'gpu') && (name !== 'recipient' || current === 'incident'));
+      const terms = fields.map(name => {
+        const input = document.querySelector('input[name="'+name+'"]:checked');
+        return radioLabels[name]+' '+input.nextElementSibling.textContent;
+      });
+      terms.push('授权 '+$('grant').selectedOptions[0].textContent);
+      const comment = s.note.trim() || '（待补充）';
+      $('markdown').value = [
+        '### Ariadne 授权推演 · '+num(current)+' '+scenes[current].title,
+        '', '> 假设模拟，未执行真实操作，不构成授权。', '',
+        '- 委托　'+scenes[current].question,
+        '- 条件　'+terms.join('，'),
+        '- 判定　L'+result.level+' '+result.title,
+        '- 依据　'+result.reason,
+        '- 下一步　'+result.next, '', '**我的批注**', '', ...comment.split(/\r?\n/).map(line=>'> '+line)
+      ].join('\n');
+      ++copyVersion;
+      $('feedback').textContent='';
+    }
+    function renderDecision() {
+      const result = decide(current,drafts[current]);
+      $('level').textContent = 'L'+result.level;
+      $('outcome').textContent = result.title;
+      $('reason').textContent = result.reason;
+      $('next').textContent = result.next;
+      $('boundary').textContent = levels[result.level];
+      $('scale').style.setProperty('--level',result.level);
+      [...$('scale').children].forEach((item,index) => item.setAttribute('aria-current',String(index === result.level)));
+      updateText(result);
+      animate($('decision'));
+    }
+    function selectScene(id) {
+      current=id;
+      const scene=scenes[id], s=drafts[id];
+      $('scene-picker').value=id;
+      document.querySelectorAll('.scene').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scene===id)));
+      $('number').textContent='场景 '+num(id)+' / 05';
+      $('question').textContent=scene.question;
+      $('context').textContent=scene.context;
+      $('prior-row').hidden=id!=='gpu';
+      $('recipient-row').hidden=id!=='incident';
+      document.querySelectorAll('input[type=radio]').forEach(input=>input.checked=s[input.name]===input.value);
+      $('grant').value=s.grant;
+      $('note').value=s.note;
+      $('grant-help').textContent = id==='gpu'
+        ? '假设已有受限查询权。精确批准须覆盖本次作业、数据版本、参数、预算和期限。'
+        : id==='secret' || id==='promise'
+          ? '即使本人批准，亲办事项和禁止事项仍有独立限制。'
+          : '假设已有受限查询权。常设或单次授权须覆盖实际接收人、内容、渠道和有效期。';
+      animate($('brief'));
+      renderDecision();
+    }
+    ids.forEach(id=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='scene';
+      btn.dataset.scene=id;
+      const counter=document.createElement('b');
+      counter.textContent=num(id);
+      btn.append(counter,scenes[id].title);
+      btn.addEventListener('click',()=>selectScene(id));
+      $('scenarios').append(btn);
+      $('scene-picker').add(new Option(num(id)+'　'+scenes[id].title,id));
+    });
+    $('scene-picker').addEventListener('change',e=>selectScene(e.target.value));
+    $('conditions').addEventListener('change',e=>{
+      const field=e.target.name || e.target.id;
+      if (field!=='grant' && !Object.hasOwn(radioLabels,field)) return;
+      drafts[current][field]=e.target.value;
+      renderDecision();
+    });
+    $('reset').addEventListener('click',()=>{
+      drafts[current]={...defaults(current),note:drafts[current].note};
+      selectScene(current);
+    });
+    $('note').addEventListener('input',e=>{
+      drafts[current].note=e.target.value;
+      updateText(decide(current,drafts[current]));
+    });
+    $('copy').addEventListener('click',async()=>{
+      const version=++copyVersion;
+      try {
+        await navigator.clipboard.writeText($('markdown').value);
+        if (version===copyVersion) $('feedback').textContent='已复制';
+      } catch {
+        if (version!==copyVersion) return;
+        $('preview').open=true;
+        $('markdown').focus();
+        $('markdown').select();
+        $('feedback').textContent='请手动复制选中的文字';
+      }
+    });
+    selectScene('query');
+  </script>
+</body>
+</html>

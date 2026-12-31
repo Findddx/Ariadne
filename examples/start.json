@@ -1,0 +1,17 @@
+{
+  "owner": "demo_owner",
+  "review_minutes": 15,
+  "fresh_minutes": 120,
+  "people": [
+    {"id": "alex", "name": "同事甲", "preferences": "偏好简短进度，附核验时间"},
+    {"id": "lin", "name": "值班乙", "preferences": "故障按事件编号汇总"}
+  ],
+  "projects": [
+    {
+      "id": "atlas",
+      "title": "交付核对",
+      "auto_actions": ["draft", "checklist", "status", "incident", "remind"],
+      "members": {"alex": "member", "lin": "oncall"}
+    }
+  ]
+}

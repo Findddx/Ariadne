@@ -1,0 +1,21 @@
+# Local working profile, real-world notes and local copies
+/00-个人工作信息.md
+/private/
+/references/
+/scratch/
+/.local/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.log
+*.sqlite*
+*.db
+node_modules/
+__pycache__/
+.venv/
+.DS_Store
+Thumbs.db
